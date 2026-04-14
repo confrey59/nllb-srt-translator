@@ -34,3 +34,7 @@ Thumbs.db
 # Project Outputs
 *_valid.srt
 *_it.srt
+
+# Local test & runtime config
+*_valid_*.srt
+nllb_config.json

@@ -1,0 +1,38 @@
+install_Linux.txt
+NLLB SRT Translator - Linux Installation Guide
+===============================================
+Prerequisites: Python 3.10 or newer installed.
+
+1. Download or clone the repository to a folder of your choice, then open your terminal and navigate into it:
+   cd nllb-srt-translator
+
+2. Create and activate a virtual environment:
+   python3 -m venv .venv
+   source .venv/bin/activate
+
+3. Upgrade pip and install base dependencies:
+   pip install --upgrade pip
+   pip install -r requirements.txt
+
+4. Install PyTorch (CHOOSE ONLY ONE based on your hardware):
+   A) If you have an NVIDIA GPU:
+      pip install torch --index-url https://download.pytorch.org/whl/cu124
+   B) If you do not have an NVIDIA GPU or prefer CPU-only:
+      pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+5. Verify installation:
+   python -c "import pysrt, transformers, rich, torch; print('OK. CUDA:', torch.cuda.is_available())"
+
+6. Automatic Device Handling:
+   The script uses "-d auto" by default. It automatically detects your GPU and uses it. If no GPU is found, it safely falls back to CPU. No manual configuration required.
+
+7. Test the tool:
+   python validate_srt.py example.srt
+   python translate_srt.py example_valid.srt
+
+Note: The first run downloads the NLLB model (~1.3 GB) to your system cache. Subsequent runs work fully offline.
+
+## 🧹 Cleanup / Uninstall
+To remove local artifacts without deleting your translated files:
+```bash
+python cleanup.py

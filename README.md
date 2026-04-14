@@ -93,3 +93,8 @@ python translate_srt.py anime.srt -t jpn_Jpan -o anime_ita.srt --device cpu
 - `Out of memory`: Reduce batch size (`-b 16` or `8`).
 - `Target language not recognized`: Use the `lang_Script` format (e.g., `ita_Latn`).
 - `PowerShell execution policy error`: Run `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned` in PowerShell once.
+
+## 🧹 Cleanup / Uninstall
+To remove local artifacts without deleting your translated files:
+```bash
+python cleanup.py

@@ -1,0 +1,18 @@
+1
+00:00:01,000 --> 00:00:04,500
+Welcome to the NLLB SRT Translator test.
+
+2
+00:00:05,000 --> 00:00:08,200
+This is a simple subtitle file
+to verify your installation.
+
+3
+00:00:09,500 --> 00:00:12,000
+If you see this translated correctly,
+the offline pipeline is working perfectly.
+
+4
+00:00:13,000 --> 00:00:15,800
+No cloud services, no API keys required.
+Everything runs locally on your machine.

@@ -3,11 +3,13 @@
 Offline SRT Translator using NLLB-200-distilled-600M
 - Cross-platform (Linux/macOS/Windows)
 - Zero hardcoded paths, HF cache managed automatically
-- Automatic GPU/CPU/MPS fallback
+- Automatic target language detection with persistent config
 """
 import os
 import sys
 import argparse
+import json
+import locale
 import torch
 import pysrt
 from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
@@ -16,23 +18,73 @@ from rich.progress import Progress, TextColumn, BarColumn, TaskProgressColumn
 
 console = Console()
 DEFAULT_MODEL = "facebook/nllb-200-distilled-600M"
+CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nllb_config.json")
+
+# Map OS locale prefixes to NLLB language codes
+LOCALE_MAP = {
+    'it': 'ita_Latn', 'fr': 'fra_Latn', 'de': 'deu_Latn', 'es': 'spa_Latn',
+    'pt': 'por_Latn', 'ru': 'rus_Cyrl', 'zh': 'zho_Hans', 'ja': 'jpn_Jpan',
+    'ko': 'kor_Hang', 'ar': 'ara_Arab', 'nl': 'nld_Latn', 'pl': 'pol_Latn',
+    'uk': 'ukr_Cyrl', 'cs': 'ces_Latn', 'ro': 'ron_Latn', 'sv': 'swe_Latn',
+    'el': 'ell_Grek', 'tr': 'tur_Latn', 'hi': 'hin_Deva', 'id': 'ind_Latn',
+    'th': 'tha_Thai', 'vi': 'vie_Latn'
+}
+
+def get_target_language(cli_target: str) -> str:
+    """Priority: CLI flag > config file > auto-detect system language (saved)"""
+    if cli_target:
+        return cli_target
+
+    if os.path.exists(CONFIG_FILE):
+        try:
+            with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+                cfg = json.load(f)
+                if cfg.get('target_language'):
+                    return cfg['target_language']
+        except Exception:
+            pass
+
+    # Auto-detect system language
+    lang_prefix = ''
+    try:
+        loc = locale.getlocale(locale.LC_CTYPE)
+        if loc and loc[0]:
+            lang_prefix = loc[0].split('_')[0].lower()
+    except Exception:
+        pass
+    
+    if not lang_prefix:
+        env_lang = os.environ.get('LANG', os.environ.get('LANGUAGE', ''))
+        lang_prefix = env_lang.split('_')[0].lower() if '_' in env_lang else env_lang[:2].lower()
+
+    detected = LOCALE_MAP.get(lang_prefix, 'eng_Latn')
+    
+    # Save to config for future runs
+    try:
+        with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
+            json.dump({'target_language': detected, 'version': 1}, f, indent=2)
+        console.print(f"[dim]ℹ️ Target language auto-detected as {detected}. Saved to nllb_config.json[/dim]")
+    except Exception:
+        console.print(f"[dim]ℹ️ Target language auto-detected as {detected} (config save failed, will detect again next run)[/dim]")
+        
+    return detected
 
 def main():
     parser = argparse.ArgumentParser(
         description="Offline SRT translator powered by Meta's NLLB-200. Batch-translates subtitles while preserving timestamps and formatting.",
         epilog="""\
 Examples:
-  %(prog)s film.srt                     # Translates to film_it.srt (auto-GPU)
-  %(prog)s film_valid.srt -d cpu -b 16  # Force CPU, batch size 16
-  %(prog)s input.srt -s fra_Latn -t ita_Latn -o output.srt  # FR -> ITA, custom name
+  %(prog)s film.srt                     # Auto-detects target, saves to nllb_config.json
+  %(prog)s film_valid.srt -t jpn_Jpan   # Override target for this run only
+  %(prog)s input.srt -d cpu -b 16       # Force CPU, smaller batch
   %(prog)s --help                       # Show this help message
         """,
         formatter_class=argparse.RawTextHelpFormatter
     )
     parser.add_argument("input", help="Input .srt file (recommended: pre-validated)")
-    parser.add_argument("-o", "--output", help="Output .srt file (default: <input>_it.srt)")
+    parser.add_argument("-o", "--output", help="Output .srt file (default: <input>_<tgt_lang>.srt)")
     parser.add_argument("-s", "--src", default="eng_Latn", help="Source language code (default: eng_Latn)")
-    parser.add_argument("-t", "--tgt", default="ita_Latn", help="Target language code (default: ita_Latn)")
+    parser.add_argument("-t", "--tgt", default=None, help="Target language code. Auto-detects & saves to nllb_config.json on first run")
     parser.add_argument("-b", "--batch", type=int, default=32, help="Batch size (default: 32)")
     parser.add_argument("-d", "--device", default="auto", choices=["auto", "cuda", "mps", "cpu"], 
                         help="Inference device: auto (detects best), cuda, mps (Apple Silicon), cpu")
@@ -44,10 +96,14 @@ Examples:
         console.print(f"[red]❌ File not found: {args.input}[/red]")
         sys.exit(1)
 
+    # Resolve target language
+    tgt_lang = get_target_language(args.tgt)
+    
+    # Set output default based on resolved language
     if not args.output:
-        args.output = os.path.splitext(args.input)[0] + "_it.srt"
+        args.output = os.path.splitext(args.input)[0] + f"_{tgt_lang[:3]}.srt"
 
-    # Smart device detection (cross-platform)
+    # Smart device detection
     if args.device == "auto":
         if torch.cuda.is_available():
             active_device = "cuda"
@@ -65,10 +121,10 @@ Examples:
     try:
         tokenizer = AutoTokenizer.from_pretrained(args.model)
         model = AutoModelForSeq2SeqLM.from_pretrained(args.model, dtype=dtype).to(active_device).eval()
-        forced_bos_token_id = tokenizer.convert_tokens_to_ids(args.tgt)
+        forced_bos_token_id = tokenizer.convert_tokens_to_ids(tgt_lang)
 
         if not forced_bos_token_id:
-            console.print(f"[red]❌ Target language code '{args.tgt}' not recognized by model.[/red]")
+            console.print(f"[red]❌ Target language code '{tgt_lang}' not recognized by model.[/red]")
             sys.exit(1)
         console.print("[green]✅ Model ready.[/green]")
     except Exception as e:
