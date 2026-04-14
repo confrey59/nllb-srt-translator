@@ -1,0 +1,5 @@
+pysrt>=1.1.2
+rich>=13.0.0
+transformers>=4.40.0
+# ⚠️ PyTorch is intentionally excluded. Install it separately using the official
+# commands in README.md to ensure compatibility with your OS, GPU, and CUDA version.

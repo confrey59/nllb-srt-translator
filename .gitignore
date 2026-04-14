@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+
+# Virtual Environments
+.venv/
+venv/
+ENV/
+
+# AI/ML Caches
+.cache/
+.huggingface/
+models/
+*.bin
+*.safetensors
+*.model
+*.pt
+*.pth
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+
+# Project Outputs
+*_valid.srt
+*_it.srt
